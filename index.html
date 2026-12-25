@@ -18,7 +18,7 @@ table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;colo
 .scroll{overflow:auto}.notice{background:#302719;border:1px solid #70552b;color:#ffe0a6;padding:11px;border-radius:11px;font-size:11px;line-height:1.5;margin-top:13px}
 .agentlist{display:grid;grid-template-columns:1fr 1fr;gap:8px}.agent{padding:10px;background:var(--panel2);border:1px solid var(--line);border-radius:10px}.agent b{display:block;font-size:12px}.agent span{color:var(--muted);font-size:10px}
 footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220ed;border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;justify-content:space-around;z-index:8}footer button{border:0;background:transparent;color:var(--muted);font-size:11px;padding:6px}
-.hidden{display:none}.center{text-align:center}.muted{color:var(--muted)}.error{color:var(--red);font-size:11px}
+.hidden{display:none}.signalgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.signalbox{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px}.signalbox b{display:block;font-size:16px;margin-top:4px}.signalbox small{color:var(--muted)}tr[data-symbol]{cursor:pointer}tr[data-symbol]:active{background:#203454}.center{text-align:center}.muted{color:var(--muted)}.error{color:var(--red);font-size:11px}
 @media(min-width:700px){.grid{grid-template-columns:repeat(4,1fr)}.agentlist{grid-template-columns:repeat(4,1fr)}.wrap{padding-top:22px}}
 </style></head>
 <body>
@@ -35,6 +35,16 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220ed;border-top:1p
 <div class="tabs"><button class="tab active" data-market="spot">Spot</button><button class="tab" data-market="futures">Futures</button><button class="tab" data-market="gainers">Top Gainers</button><button class="tab" data-market="losers">Top Losers</button><button class="tab" data-market="volume">High Volume</button></div>
 <div class="toolbar"><input id="search" placeholder="Coin / Pair खोजें (जैसे BTCUSDT)"><button class="primary" id="refresh">Refresh</button></div>
 <div class="card scroll"><table><thead><tr><th>PAIR</th><th>PRICE</th><th>24H %</th><th>QUOTE VOL</th><th>RADAR</th></tr></thead><tbody id="rows"><tr><td colspan="5" class="center muted">Market data लोड हो रहा है…</td></tr></tbody></table></div>
+<h2>Technical Analysis · Phase 2</h2>
+<div class="card">
+ <div class="toolbar" style="align-items:center"><b id="taPair">किसी pair पर टैप करें</b><select id="taInterval"><option value="15m">15 मिनट</option><option value="1h" selected>1 घंटा</option><option value="4h">4 घंटे</option><option value="1d">1 दिन</option></select><button class="primary" id="taRefresh">Analyze</button></div>
+ <div class="signalgrid">
+  <div class="signalbox"><small>RSI (14)</small><b id="taRsi">--</b></div><div class="signalbox"><small>EMA 9 / 21</small><b id="taEma">--</b></div>
+  <div class="signalbox"><small>MACD</small><b id="taMacd">--</b></div><div class="signalbox"><small>Trend Signal</small><b id="taSignal">--</b></div>
+  <div class="signalbox"><small>Indicative Entry</small><b id="taEntry">--</b></div><div class="signalbox"><small>ATR Stop / Target</small><b id="taRisk">--</b></div>
+ </div>
+ <p class="tiny" id="taNote">यह technical-indicator आधारित प्रारंभिक विश्लेषण है। Pair चुनने के लिए ऊपर Scanner में किसी row पर टैप करें।</p>
+</div>
 <h2>AI Agent Control Center</h2>
 <div class="agentlist">
  <div class="agent"><b>01 · Market Scanner</b><span>Pairs, volume & movers</span></div>
@@ -58,7 +68,7 @@ footer{position:fixed;bottom:0;left:0;right:0;background:#0b1220ed;border-top:1p
 </main>
 <footer><button onclick="window.scrollTo({top:0,behavior:'smooth'})">⌂<br>Home</button><button onclick="document.querySelector('#search').focus()">⌕<br>Scanner</button><button onclick="document.querySelector('.agentlist').scrollIntoView({behavior:'smooth'})">◈<br>Agents</button><button onclick="location.reload()">↻<br>Reload</button></footer>
 <script>
-let market='spot', spot=[], futures=[], current=[];
+let market='spot', spot=[], futures=[], current=[], selectedSymbol='BTCUSDT', selectedKind='SPOT';
 const $=id=>document.getElementById(id);
 const fmt=n=>{if(!Number.isFinite(n))return'--'; if(n>=1e9)return (n/1e9).toFixed(2)+'B';if(n>=1e6)return(n/1e6).toFixed(2)+'M';if(n>=1e3)return(n/1e3).toFixed(2)+'K';return n.toFixed(n<1?6:2)};
 async function get(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return r.json()}
@@ -85,9 +95,46 @@ function render(){
  const q=$('search').value.trim().toUpperCase();if(q)arr=arr.filter(x=>x.symbol.includes(q));
  if(market==='spot'||market==='futures')arr=[...arr].sort((a,b)=>b.quoteVolume-a.quoteVolume);
  current=arr.slice(0,150);
- $('rows').innerHTML=current.map(x=>{let p=+x.priceChangePercent,v=+x.quoteVolume,signal=p>=3&&v>1e7?'MOMENTUM ↑':p<=-3&&v>1e7?'WEAK ↓':'NEUTRAL';return `<tr><td><span class="coin">${x.symbol}</span><br><span class="tiny">${x.kind}</span></td><td>${fmt(+x.lastPrice)}</td><td class="${p>=0?'up':'down'}">${p>=0?'+':''}${p.toFixed(2)}%</td><td>$${fmt(v)}</td><td><span class="pill">${signal}</span></td></tr>`}).join('')||'<tr><td colspan="5" class="center muted">कोई pair नहीं मिला</td></tr>';
+ $('rows').innerHTML=current.map(x=>{let p=+x.priceChangePercent,v=+x.quoteVolume,signal=p>=3&&v>1e7?'MOMENTUM ↑':p<=-3&&v>1e7?'WEAK ↓':'NEUTRAL';return `<tr data-symbol="${x.symbol}" data-kind="${x.kind}"><td><span class="coin">${x.symbol}</span><br><span class="tiny">${x.kind}</span></td><td>${fmt(+x.lastPrice)}</td><td class="${p>=0?'up':'down'}">${p>=0?'+':''}${p.toFixed(2)}%</td><td>$${fmt(v)}</td><td><span class="pill">${signal}</span></td></tr>`}).join('')||'<tr><td colspan="5" class="center muted">कोई pair नहीं मिला</td></tr>';
+ $('rows').querySelectorAll('tr[data-symbol]').forEach(tr=>tr.addEventListener('click',()=>{selectedSymbol=tr.dataset.symbol;selectedKind=tr.dataset.kind;analyze()}));
 }
-document.querySelectorAll('[data-market]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-market]').forEach(x=>x.classList.remove('active'));b.classList.add('active');market=b.dataset.market;render()});
+
+function ema(values, period){let k=2/(period+1),out=[];values.forEach((v,i)=>out.push(i? v*k+out[i-1]*(1-k):v));return out}
+function rsi(values,period=14){if(values.length<=period)return NaN;let gains=0,losses=0;for(let i=1;i<=period;i++){let d=values[i]-values[i-1];if(d>0)gains+=d;else losses-=d}let ag=gains/period,al=losses/period;for(let i=period+1;i<values.length;i++){let d=values[i]-values[i-1];ag=(ag*(period-1)+Math.max(d,0))/period;al=(al*(period-1)+Math.max(-d,0))/period}return al===0?100:100-100/(1+ag/al)}
+async function analyze(){
+ $('taPair').textContent=selectedSymbol+' · '+selectedKind;$('taNote').textContent='Binance candles लोड हो रहे हैं…';
+ try{
+  let interval=$('taInterval').value,base=selectedKind==='FUTURES'?'https://fapi.binance.com/fapi/v1/klines':'https://api.binance.com/api/v3/klines';
+  let k=await get(base+'?symbol='+encodeURIComponent(selectedSymbol)+'&interval='+interval+'&limit=120');let c=k.map(x=>+x[4]),high=k.map(x=>+x[2]),low=k.map(x=>+x[3]);
+  let e9=ema(c,9),e21=ema(c,21),fast=ema(c,12),slow=ema(c,26),macd=fast.map((v,i)=>v-slow[i]),sig=ema(macd,9),r=rsi(c);
+  let trs=[];for(let i=1;i<c.length;i++)trs.push(Math.max(high[i]-low[i],Math.abs(high[i]-c[i-1]),Math.abs(low[i]-c[i-1])));let atr=trs.slice(-14).reduce((a,b)=>a+b,0)/Math.min(14,trs.length);
+  let bullish=e9.at(-1)>e21.at(-1)&&macd.at(-1)>sig.at(-1)&&r>=50&&r<70,bearish=e9.at(-1)<e21.at(-1)&&macd.at(-1)<sig.at(-1)&&r<=50&&r>30;
+  let label=bullish?'BULLISH SETUP':bearish?'BEARISH SETUP':'WAIT / MIXED';let entry=c.at(-1),sl=bullish?entry-1.5*atr:entry+1.5*atr,tp=bullish?entry+3*atr:entry-3*atr;
+  $('taRsi').textContent=Number.isFinite(r)?r.toFixed(1):'--';$('taEma').textContent=e9.at(-1)>e21.at(-1)?'9 above 21':'9 below 21';$('taMacd').textContent=macd.at(-1)>sig.at(-1)?'Bullish':'Bearish';$('taSignal').textContent=label;$('taEntry').textContent=fmt(entry);$('taRisk').textContent='SL '+fmt(sl)+' · TP '+fmt(tp);
+  $('taSignal').style.color=bullish?'var(--green)':bearish?'var(--red)':'var(--gold)';$('taNote').textContent='Timeframe: '+interval+' · ATR-based illustrative levels (1.5× / 3×). Candle-based technical calculation only; no ML prediction, order execution, fees, slippage or funding considered.';
+ }catch(e){$('taNote').textContent='Analysis unavailable: '+e.message+'. Pair/timeframe बदलकर कोशिश करें।'}
+}
+$('taRefresh').onclick=analyze;$('taInterval').onchange=analyze;
+
+document.querySelectorAll('[data-market]').forEach(b=>b.onclick=()=>{
+function ema(values, period){let k=2/(period+1),out=[];values.forEach((v,i)=>out.push(i? v*k+out[i-1]*(1-k):v));return out}
+function rsi(values,period=14){if(values.length<=period)return NaN;let gains=0,losses=0;for(let i=1;i<=period;i++){let d=values[i]-values[i-1];if(d>0)gains+=d;else losses-=d}let ag=gains/period,al=losses/period;for(let i=period+1;i<values.length;i++){let d=values[i]-values[i-1];ag=(ag*(period-1)+Math.max(d,0))/period;al=(al*(period-1)+Math.max(-d,0))/period}return al===0?100:100-100/(1+ag/al)}
+async function analyze(){
+ $('taPair').textContent=selectedSymbol+' · '+selectedKind;$('taNote').textContent='Binance candles लोड हो रहे हैं…';
+ try{
+  let interval=$('taInterval').value,base=selectedKind==='FUTURES'?'https://fapi.binance.com/fapi/v1/klines':'https://api.binance.com/api/v3/klines';
+  let k=await get(base+'?symbol='+encodeURIComponent(selectedSymbol)+'&interval='+interval+'&limit=120');let c=k.map(x=>+x[4]),high=k.map(x=>+x[2]),low=k.map(x=>+x[3]);
+  let e9=ema(c,9),e21=ema(c,21),fast=ema(c,12),slow=ema(c,26),macd=fast.map((v,i)=>v-slow[i]),sig=ema(macd,9),r=rsi(c);
+  let trs=[];for(let i=1;i<c.length;i++)trs.push(Math.max(high[i]-low[i],Math.abs(high[i]-c[i-1]),Math.abs(low[i]-c[i-1])));let atr=trs.slice(-14).reduce((a,b)=>a+b,0)/Math.min(14,trs.length);
+  let bullish=e9.at(-1)>e21.at(-1)&&macd.at(-1)>sig.at(-1)&&r>=50&&r<70,bearish=e9.at(-1)<e21.at(-1)&&macd.at(-1)<sig.at(-1)&&r<=50&&r>30;
+  let label=bullish?'BULLISH SETUP':bearish?'BEARISH SETUP':'WAIT / MIXED';let entry=c.at(-1),sl=bullish?entry-1.5*atr:entry+1.5*atr,tp=bullish?entry+3*atr:entry-3*atr;
+  $('taRsi').textContent=Number.isFinite(r)?r.toFixed(1):'--';$('taEma').textContent=e9.at(-1)>e21.at(-1)?'9 above 21':'9 below 21';$('taMacd').textContent=macd.at(-1)>sig.at(-1)?'Bullish':'Bearish';$('taSignal').textContent=label;$('taEntry').textContent=fmt(entry);$('taRisk').textContent='SL '+fmt(sl)+' · TP '+fmt(tp);
+  $('taSignal').style.color=bullish?'var(--green)':bearish?'var(--red)':'var(--gold)';$('taNote').textContent='Timeframe: '+interval+' · ATR-based illustrative levels (1.5× / 3×). Candle-based technical calculation only; no ML prediction, order execution, fees, slippage or funding considered.';
+ }catch(e){$('taNote').textContent='Analysis unavailable: '+e.message+'. Pair/timeframe बदलकर कोशिश करें।'}
+}
+$('taRefresh').onclick=analyze;$('taInterval').onchange=analyze;
+
+document.querySelectorAll('[data-market]').forEach(x=>x.classList.remove('active'));b.classList.add('active');market=b.dataset.market;render()});
 $('search').addEventListener('input',render);$('refresh').onclick=load;
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 load();setInterval(load,60000);
